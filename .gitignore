@@ -1,0 +1,14 @@
+# Xcode & Swift
+DerivedData/
+build/
+*.ipa
+*.dSYM.zip
+*.dSYM
+xcuserdata/
+*.xcscmblueprint
+*.xccheckout
+*.moved-aside
+
+# macOS / Windows
+.DS_Store
+Thumbs.db

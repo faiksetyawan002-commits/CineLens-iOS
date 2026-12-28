@@ -1,0 +1,32 @@
+name: CineLens
+options:
+  bundleIdPrefix: com.cinelens
+  deploymentTarget:
+    iOS: "17.0"
+  xcodeVersion: "15.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    TARGETED_DEVICE_FAMILY: "1"
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    DEVELOPMENT_LANGUAGE: id
+targets:
+  CineLens:
+    type: application
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: CineLens
+    settings:
+      base:
+        INFOPLIST_FILE: CineLens/App/Info.plist
+        PRODUCT_BUNDLE_IDENTIFIER: com.cinelens.camera
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        CODE_SIGN_STYLE: Automatic
+        ENABLE_PREVIEWS: YES
+        SWIFT_STRICT_CONCURRENCY: targeted
+    scheme:
+      testTargets: []
+      gatherCoverageData: false

@@ -1,0 +1,353 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		B10000010000000000000001 /* CineLensApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000010000000000000001 /* CineLensApp.swift */; };
+		B10000010000000000000002 /* CameraSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000010000000000000003 /* CameraSettings.swift */; };
+		B10000010000000000000003 /* LUTGenerator.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000010000000000000004 /* LUTGenerator.swift */; };
+		B10000010000000000000004 /* RackFocusEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000010000000000000005 /* RackFocusEngine.swift */; };
+		B10000010000000000000005 /* CinematicImageProcessor.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000010000000000000006 /* CinematicImageProcessor.swift */; };
+		B10000010000000000000006 /* MovieRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000010000000000000007 /* MovieRecorder.swift */; };
+		B10000010000000000000007 /* CameraManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000010000000000000008 /* CameraManager.swift */; };
+		B10000010000000000000008 /* CameraView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000010000000000000009 /* CameraView.swift */; };
+		B10000010000000000000009 /* MetalPreviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000001000000000000000A /* MetalPreviewView.swift */; };
+		B1000001000000000000000A /* FramingOverlayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000001000000000000000B /* FramingOverlayView.swift */; };
+		B1000001000000000000000B /* FocusReticleView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000001000000000000000C /* FocusReticleView.swift */; };
+		B1000001000000000000000C /* ApertureDialView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000001000000000000000D /* ApertureDialView.swift */; };
+		B1000001000000000000000D /* ProControlsDrawer.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000001000000000000000E /* ProControlsDrawer.swift */; };
+		B1000001000000000000000E /* GalleryReviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000001000000000000000F /* GalleryReviewView.swift */; };
+		B1000001000000000000000F /* PermissionsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000010000000000000010 /* PermissionsView.swift */; };
+		B10000010000000000000010 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = F10000010000000000000011 /* Assets.xcassets */; };
+		B10000010000000000000011 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = F10000010000000000000012 /* Localizable.xcstrings */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		P10000010000000000000001 /* CineLens.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = CineLens.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		F10000010000000000000001 /* CineLensApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CineLensApp.swift; sourceTree = "<group>"; };
+		F10000010000000000000002 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		F10000010000000000000003 /* CameraSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraSettings.swift; sourceTree = "<group>"; };
+		F10000010000000000000004 /* LUTGenerator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LUTGenerator.swift; sourceTree = "<group>"; };
+		F10000010000000000000005 /* RackFocusEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RackFocusEngine.swift; sourceTree = "<group>"; };
+		F10000010000000000000006 /* CinematicImageProcessor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CinematicImageProcessor.swift; sourceTree = "<group>"; };
+		F10000010000000000000007 /* MovieRecorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MovieRecorder.swift; sourceTree = "<group>"; };
+		F10000010000000000000008 /* CameraManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraManager.swift; sourceTree = "<group>"; };
+		F10000010000000000000009 /* CameraView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraView.swift; sourceTree = "<group>"; };
+		F1000001000000000000000A /* MetalPreviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetalPreviewView.swift; sourceTree = "<group>"; };
+		F1000001000000000000000B /* FramingOverlayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FramingOverlayView.swift; sourceTree = "<group>"; };
+		F1000001000000000000000C /* FocusReticleView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusReticleView.swift; sourceTree = "<group>"; };
+		F1000001000000000000000D /* ApertureDialView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ApertureDialView.swift; sourceTree = "<group>"; };
+		F1000001000000000000000E /* ProControlsDrawer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProControlsDrawer.swift; sourceTree = "<group>"; };
+		F1000001000000000000000F /* GalleryReviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GalleryReviewView.swift; sourceTree = "<group>"; };
+		F10000010000000000000010 /* PermissionsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PermissionsView.swift; sourceTree = "<group>"; };
+		F10000010000000000000011 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		F10000010000000000000012 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		D10000010000000000000001 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		G10000010000000000000001 = {
+			isa = PBXGroup;
+			children = (
+				G10000010000000000000002 /* CineLens */,
+				G10000010000000000000008 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		G10000010000000000000002 /* CineLens */ = {
+			isa = PBXGroup;
+			children = (
+				G10000010000000000000003 /* App */,
+				G10000010000000000000004 /* Models */,
+				G10000010000000000000005 /* Engine */,
+				G10000010000000000000006 /* Views */,
+				G10000010000000000000007 /* Resources */,
+				F10000010000000000000011 /* Assets.xcassets */,
+			);
+			path = CineLens;
+			sourceTree = "<group>";
+		};
+		G10000010000000000000003 /* App */ = {
+			isa = PBXGroup;
+			children = (
+				F10000010000000000000001 /* CineLensApp.swift */,
+				F10000010000000000000002 /* Info.plist */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		G10000010000000000000004 /* Models */ = {
+			isa = PBXGroup;
+			children = (
+				F10000010000000000000003 /* CameraSettings.swift */,
+				F10000010000000000000004 /* LUTGenerator.swift */,
+			);
+			path = Models;
+			sourceTree = "<group>";
+		};
+		G10000010000000000000005 /* Engine */ = {
+			isa = PBXGroup;
+			children = (
+				F10000010000000000000005 /* RackFocusEngine.swift */,
+				F10000010000000000000006 /* CinematicImageProcessor.swift */,
+				F10000010000000000000007 /* MovieRecorder.swift */,
+				F10000010000000000000008 /* CameraManager.swift */,
+			);
+			path = Engine;
+			sourceTree = "<group>";
+		};
+		G10000010000000000000006 /* Views */ = {
+			isa = PBXGroup;
+			children = (
+				F10000010000000000000009 /* CameraView.swift */,
+				F1000001000000000000000A /* MetalPreviewView.swift */,
+				F1000001000000000000000B /* FramingOverlayView.swift */,
+				F1000001000000000000000C /* FocusReticleView.swift */,
+				F1000001000000000000000D /* ApertureDialView.swift */,
+				F1000001000000000000000E /* ProControlsDrawer.swift */,
+				F1000001000000000000000F /* GalleryReviewView.swift */,
+				F10000010000000000000010 /* PermissionsView.swift */,
+			);
+			path = Views;
+			sourceTree = "<group>";
+		};
+		G10000010000000000000007 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				F10000010000000000000012 /* Localizable.xcstrings */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
+		G10000010000000000000008 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				P10000010000000000000001 /* CineLens.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		A10000010000000000000001 /* CineLens */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C10000010000000000000002 /* Build configuration list for PBXNativeTarget "CineLens" */;
+			buildPhases = (
+				S10000010000000000000001 /* Sources */,
+				D10000010000000000000001 /* Frameworks */,
+				R10000010000000000000001 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = CineLens;
+			productName = CineLens;
+			productReference = P10000010000000000000001 /* CineLens.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		A00000010000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					A10000010000000000000001 = {
+						CreatedOnToolsVersion = 16.0;
+					};
+				};
+			};
+			buildConfigurationList = C10000010000000000000001 /* Build configuration list for PBXProject "CineLens" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = id;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				id,
+				en,
+				Base,
+			);
+			mainGroup = G10000010000000000000001;
+			productRefGroup = G10000010000000000000008 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				A10000010000000000000001 /* CineLens */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		R10000010000000000000001 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B10000010000000000000010 /* Assets.xcassets in Resources */,
+				B10000010000000000000011 /* Localizable.xcstrings in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		S10000010000000000000001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B10000010000000000000001 /* CineLensApp.swift in Sources */,
+				B10000010000000000000002 /* CameraSettings.swift in Sources */,
+				B10000010000000000000003 /* LUTGenerator.swift in Sources */,
+				B10000010000000000000004 /* RackFocusEngine.swift in Sources */,
+				B10000010000000000000005 /* CinematicImageProcessor.swift in Sources */,
+				B10000010000000000000006 /* MovieRecorder.swift in Sources */,
+				B10000010000000000000007 /* CameraManager.swift in Sources */,
+				B10000010000000000000008 /* CameraView.swift in Sources */,
+				B10000010000000000000009 /* MetalPreviewView.swift in Sources */,
+				B1000001000000000000000A /* FramingOverlayView.swift in Sources */,
+				B1000001000000000000000B /* FocusReticleView.swift in Sources */,
+				B1000001000000000000000C /* ApertureDialView.swift in Sources */,
+				B1000001000000000000000D /* ProControlsDrawer.swift in Sources */,
+				B1000001000000000000000E /* GalleryReviewView.swift in Sources */,
+				B1000001000000000000000F /* PermissionsView.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		E10000010000000000000001 /* Debug */ = {
+			isa = PBXBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_STRICT_CONCURRENCY = targeted;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		E10000010000000000000002 /* Release */ = {
+			isa = PBXBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_STRICT_CONCURRENCY = targeted;
+				SWIFT_VERSION = 5.0;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		E10000010000000000000003 /* Debug */ = {
+			isa = PBXBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_ASSET_PATHS = "";
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = CineLens/App/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.cinelens.camera;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		E10000010000000000000004 /* Release */ = {
+			isa = PBXBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_ASSET_PATHS = "";
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = CineLens/App/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.cinelens.camera;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		C10000010000000000000001 /* Build configuration list for PBXProject "CineLens" */ = {
+			isa = PBXConfigurationList;
+			buildConfigurations = (
+				E10000010000000000000001 /* Debug */,
+				E10000010000000000000002 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		C10000010000000000000002 /* Build configuration list for PBXNativeTarget "CineLens" */ = {
+			isa = PBXConfigurationList;
+			buildConfigurations = (
+				E10000010000000000000003 /* Debug */,
+				E10000010000000000000004 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = A00000010000000000000001 /* Project object */;
+}

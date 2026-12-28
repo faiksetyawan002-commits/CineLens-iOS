@@ -1,0 +1,56 @@
+{
+  "sourceLanguage" : "id",
+  "strings" : {
+    "Belum ada foto atau video sinematik" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No cinematic photos or videos yet"
+          }
+        }
+      }
+    },
+    "Buka Pengaturan iPhone" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open iPhone Settings"
+          }
+        }
+      }
+    },
+    "Galeri CineLens" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CineLens Gallery"
+          }
+        }
+      }
+    },
+    "Izinkan Akses Kamera" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow Camera Access"
+          }
+        }
+      }
+    },
+    "Tutup" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Close"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}
