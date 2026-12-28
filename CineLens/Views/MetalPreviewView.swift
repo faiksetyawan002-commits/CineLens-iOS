@@ -59,7 +59,7 @@ struct MetalPreviewView: UIViewRepresentable {
         return CGRect(x: originX, y: originY, width: drawnW, height: drawnH)
     }
 
-    final class Coordinator: NSObject, MTKViewDelegate {
+    final class Coordinator: NSObject, MTKViewDelegate, @unchecked Sendable {
         private let ciContext: CIContext
         private let commandQueue: MTLCommandQueue?
         private let lock = NSLock()
@@ -78,7 +78,7 @@ struct MetalPreviewView: UIViewRepresentable {
             super.init()
         }
 
-        func updateImage(_ image: CIImage) {
+        nonisolated func updateImage(_ image: CIImage) {
             lock.lock()
             latestImage = image
             frameVersion &+= 1
