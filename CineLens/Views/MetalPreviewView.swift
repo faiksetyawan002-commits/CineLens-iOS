@@ -134,11 +134,8 @@ struct MetalPreviewView: UIViewRepresentable {
             let composited = transformed.composited(over: background)
 
             let destination = CIRenderDestination(
-                width: Int(drawableSize.width),
-                height: Int(drawableSize.height),
-                pixelFormat: view.colorPixelFormat,
-                commandBuffer: commandBuffer,
-                mtlTextureProvider: { drawable.texture }
+                mtlTexture: drawable.texture,
+                commandBuffer: commandBuffer
             )
 
             do {

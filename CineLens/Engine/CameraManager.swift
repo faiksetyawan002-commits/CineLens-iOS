@@ -1,4 +1,4 @@
-import AVFoundation
+@preconcurrency import AVFoundation
 import CoreImage
 import Foundation
 import ImageIO
@@ -1047,7 +1047,7 @@ extension CameraManager: AVCaptureDataOutputSynchronizerDelegate {
     ) {
         guard let syncedVideo = synchronizedDataCollection.synchronizedData(for: videoOutput)
                 as? AVCaptureSynchronizedSampleBufferData,
-              !syncedVideo.sampleBufferDropped else {
+              !syncedVideo.sampleBufferWasDropped else {
             return
         }
 
