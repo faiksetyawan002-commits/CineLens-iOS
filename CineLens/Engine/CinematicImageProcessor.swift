@@ -51,20 +51,42 @@ final class CinematicImageProcessor: @unchecked Sendable {
         blurMask: CIImage?,
         params: RenderParameters,
         blurRadiusScale: CGFloat = 1.0,
+        highQualityPhotoBlur: Bool = false,
         includeViewfinderOverlays: Bool,
         includeRecordingOutput: Bool = true
     ) -> ProcessedFrame {
         let extent = sourceImage.extent
         var working = sourceImage
 
-        // 1. Variable Bokeh Blur driven by RackFocusEngine CoC matte
+        // 1. Bokeh Blur driven by RackFocusEngine CoC matte
         let radius = params.effectiveBlurRadius * Double(blurRadiusScale)
-        if radius > 0.2, let blurMask, let variableBlur = CIFilter(name: "CIMaskedVariableBlur") {
-            variableBlur.setValue(working.clampedToExtent(), forKey: kCIInputImageKey)
-            variableBlur.setValue(blurMask, forKey: "inputMask")
-            variableBlur.setValue(radius, forKey: kCIInputRadiusKey)
-            if let blurred = variableBlur.outputImage?.cropped(to: extent) {
-                working = blurred
+        if radius > 0.2, let blurMask {
+            if highQualityPhotoBlur, let variableBlur = CIFilter(name: "CIMaskedVariableBlur") {
+                variableBlur.setValue(working.clampedToExtent(), forKey: kCIInputImageKey)
+                variableBlur.setValue(blurMask, forKey: "inputMask")
+                variableBlur.setValue(radius, forKey: kCIInputRadiusKey)
+                if let blurred = variableBlur.outputImage?.cropped(to: extent) {
+                    working = blurred
+                }
+            } else {
+                // Fast real-time GPU bokeh: separable Gaussian blur at 0.5x scale + CIBlendWithMask (~10x faster)
+                let halfScale: CGFloat = 0.5
+                let halfRes = working
+                    .clampedToExtent()
+                    .transformed(by: CGAffineTransform(scaleX: halfScale, y: halfScale))
+                let blurredHalf = halfRes.applyingGaussianBlur(sigma: max(1.0, radius * 0.42))
+                let blurredFull = blurredHalf
+                    .transformed(by: CGAffineTransform(scaleX: 2.0, y: 2.0))
+                    .cropped(to: extent)
+
+                if let blend = CIFilter(name: "CIBlendWithMask") {
+                    blend.setValue(blurredFull, forKey: kCIInputImageKey)
+                    blend.setValue(working, forKey: kCIInputBackgroundImageKey)
+                    blend.setValue(blurMask, forKey: kCIInputMaskImageKey)
+                    if let blended = blend.outputImage?.cropped(to: extent) {
+                        working = blended
+                    }
+                }
             }
         }
 

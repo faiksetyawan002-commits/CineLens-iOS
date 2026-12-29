@@ -1,12 +1,16 @@
 @preconcurrency import AVFoundation
-import CoreImage
+@preconcurrency import CoreImage
 import Foundation
+import Metal
 
 /// Records processed cinematic CIImage frames (HEVC / H.264 fallback) and AAC audio
-/// to a `.mov` file via `AVAssetWriter` with zero per-frame buffer allocations.
+/// to a `.mov` file via `AVAssetWriter` on a dedicated non-blocking serial queue so
+/// live camera preview never stalls during encoding.
 final class MovieRecorder: @unchecked Sendable {
     private let ciContext: CIContext
     private let colorSpace: CGColorSpace
+    private let recordingQueue = DispatchQueue(label: "com.cinelens.recordingQueue", qos: .userInitiated)
+    private let stateLock = NSLock()
 
     private var assetWriter: AVAssetWriter?
     private var videoInput: AVAssetWriterInput?
@@ -17,12 +21,23 @@ final class MovieRecorder: @unchecked Sendable {
     private var outputWidth: Int = 1080
     private var outputHeight: Int = 1920
     private var isRecordingActive = false
+    private var isEncodingVideoFrame = false
     private var hasStartedSession = false
     private var sessionStartTime: CMTime = .zero
 
-    init(ciContext: CIContext, colorSpace: CGColorSpace) {
-        self.ciContext = ciContext
+    init(metalDevice: MTLDevice?, colorSpace: CGColorSpace) {
         self.colorSpace = colorSpace
+        if let metalDevice {
+            self.ciContext = CIContext(
+                mtlDevice: metalDevice,
+                options: [
+                    .cacheIntermediates: false,
+                    .workingColorSpace: CGColorSpace(name: CGColorSpace.extendedLinearSRGB) ?? colorSpace
+                ]
+            )
+        } else {
+            self.ciContext = CIContext(options: [.cacheIntermediates: false])
+        }
     }
 
     func startRecording(
@@ -43,8 +58,9 @@ final class MovieRecorder: @unchecked Sendable {
         let writer = try AVAssetWriter(outputURL: outputURL, fileType: .mov)
 
         let is4K = max(alignedWidth, alignedHeight) >= 2160
-        let bitrate = is4K ? 28_000_000 : 14_000_000
+        let bitrate = is4K ? 24_000_000 : 12_000_000
 
+        // Disable B-frame reordering for zero-latency real-time encoding
         let hevcSettings: [String: Any] = [
             AVVideoCodecKey: AVVideoCodecType.hevc,
             AVVideoWidthKey: alignedWidth,
@@ -52,7 +68,7 @@ final class MovieRecorder: @unchecked Sendable {
             AVVideoCompressionPropertiesKey: [
                 AVVideoAverageBitRateKey: bitrate,
                 AVVideoExpectedSourceFrameRateKey: expectedFPS,
-                AVVideoAllowFrameReorderingKey: true
+                AVVideoAllowFrameReorderingKey: false
             ]
         ]
 
@@ -62,7 +78,8 @@ final class MovieRecorder: @unchecked Sendable {
             AVVideoHeightKey: alignedHeight,
             AVVideoCompressionPropertiesKey: [
                 AVVideoAverageBitRateKey: bitrate,
-                AVVideoExpectedSourceFrameRateKey: expectedFPS
+                AVVideoExpectedSourceFrameRateKey: expectedFPS,
+                AVVideoAllowFrameReorderingKey: false
             ]
         ]
 
@@ -110,6 +127,7 @@ final class MovieRecorder: @unchecked Sendable {
             }
         }
 
+        stateLock.lock()
         self.assetWriter = writer
         self.videoInput = vInput
         self.audioInput = aInput
@@ -118,95 +136,166 @@ final class MovieRecorder: @unchecked Sendable {
         self.outputWidth = alignedWidth
         self.outputHeight = alignedHeight
         self.hasStartedSession = false
+        self.isEncodingVideoFrame = false
         self.sessionStartTime = .zero
         self.isRecordingActive = true
+        stateLock.unlock()
+    }
+
+    var canAcceptVideoFrame: Bool {
+        stateLock.lock()
+        let ready = isRecordingActive && !isEncodingVideoFrame
+        stateLock.unlock()
+        return ready
     }
 
     func appendVideoImage(_ image: CIImage, presentationTime: CMTime) {
-        guard isRecordingActive,
-              let writer = assetWriter,
-              let videoInput,
-              let adaptor = pixelBufferAdaptor else {
+        stateLock.lock()
+        guard isRecordingActive, !isEncodingVideoFrame else {
+            stateLock.unlock()
             return
         }
+        isEncodingVideoFrame = true
+        stateLock.unlock()
 
-        if !hasStartedSession {
-            guard writer.startWriting() else {
-                isRecordingActive = false
+        recordingQueue.async { [weak self] in
+            guard let self else { return }
+            defer {
+                self.stateLock.lock()
+                self.isEncodingVideoFrame = false
+                self.stateLock.unlock()
+            }
+
+            self.stateLock.lock()
+            let active = self.isRecordingActive
+            let writer = self.assetWriter
+            let videoInput = self.videoInput
+            let adaptor = self.pixelBufferAdaptor
+            let started = self.hasStartedSession
+            let outW = self.outputWidth
+            let outH = self.outputHeight
+            self.stateLock.unlock()
+
+            guard active, let writer, let videoInput, let adaptor else { return }
+
+            if !started {
+                guard writer.startWriting() else {
+                    self.stateLock.lock()
+                    self.isRecordingActive = false
+                    self.stateLock.unlock()
+                    return
+                }
+                writer.startSession(atSourceTime: presentationTime)
+                self.stateLock.lock()
+                self.sessionStartTime = presentationTime
+                self.hasStartedSession = true
+                self.stateLock.unlock()
+            }
+
+            guard writer.status == .writing, videoInput.isReadyForMoreMediaData else {
                 return
             }
-            writer.startSession(atSourceTime: presentationTime)
-            sessionStartTime = presentationTime
-            hasStartedSession = true
+
+            guard let pool = adaptor.pixelBufferPool else { return }
+            var pixelBuffer: CVPixelBuffer?
+            let status = CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, pool, &pixelBuffer)
+            guard status == kCVReturnSuccess, let outputBuffer = pixelBuffer else { return }
+
+            let targetBounds = CGRect(x: 0, y: 0, width: outW, height: outH)
+            let normalizedImage = self.fitImage(image, to: targetBounds)
+
+            self.ciContext.render(
+                normalizedImage,
+                to: outputBuffer,
+                bounds: targetBounds,
+                colorSpace: self.colorSpace
+            )
+
+            adaptor.append(outputBuffer, withPresentationTime: presentationTime)
         }
-
-        guard writer.status == .writing, videoInput.isReadyForMoreMediaData else {
-            return
-        }
-
-        guard let pool = adaptor.pixelBufferPool else { return }
-        var pixelBuffer: CVPixelBuffer?
-        let status = CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, pool, &pixelBuffer)
-        guard status == kCVReturnSuccess, let outputBuffer = pixelBuffer else { return }
-
-        let targetBounds = CGRect(x: 0, y: 0, width: outputWidth, height: outputHeight)
-        let normalizedImage = fitImage(image, to: targetBounds)
-
-        ciContext.render(
-            normalizedImage,
-            to: outputBuffer,
-            bounds: targetBounds,
-            colorSpace: colorSpace
-        )
-
-        adaptor.append(outputBuffer, withPresentationTime: presentationTime)
     }
 
     func appendAudioSampleBuffer(_ sampleBuffer: CMSampleBuffer) {
-        guard isRecordingActive,
-              hasStartedSession,
-              let writer = assetWriter,
-              writer.status == .writing,
-              let audioInput,
-              audioInput.isReadyForMoreMediaData else {
-            return
-        }
+        stateLock.lock()
+        let active = isRecordingActive && hasStartedSession
+        stateLock.unlock()
+        guard active else { return }
 
-        let timestamp = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
-        guard CMTimeCompare(timestamp, sessionStartTime) >= 0 else {
-            return
-        }
+        recordingQueue.async { [weak self] in
+            guard let self else { return }
+            self.stateLock.lock()
+            let stillActive = self.isRecordingActive && self.hasStartedSession
+            let writer = self.assetWriter
+            let audioInput = self.audioInput
+            let startTime = self.sessionStartTime
+            self.stateLock.unlock()
 
-        audioInput.append(sampleBuffer)
+            guard stillActive,
+                  let writer,
+                  writer.status == .writing,
+                  let audioInput,
+                  audioInput.isReadyForMoreMediaData else {
+                return
+            }
+
+            let timestamp = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
+            guard CMTimeCompare(timestamp, startTime) >= 0 else {
+                return
+            }
+
+            audioInput.append(sampleBuffer)
+        }
     }
 
     func stopRecording() async -> URL? {
-        guard isRecordingActive else { return nil }
+        stateLock.lock()
+        guard isRecordingActive else {
+            stateLock.unlock()
+            return nil
+        }
         isRecordingActive = false
-
-        guard let writer = assetWriter, let url = outputURL else {
-            resetState()
-            return nil
-        }
-
-        if !hasStartedSession {
-            writer.cancelWriting()
-            try? FileManager.default.removeItem(at: url)
-            resetState()
-            return nil
-        }
-
-        videoInput?.markAsFinished()
-        audioInput?.markAsFinished()
+        stateLock.unlock()
 
         return await withCheckedContinuation { continuation in
-            writer.finishWriting { [weak self] in
-                let succeeded = (writer.status == .completed)
-                if !succeeded {
-                    try? FileManager.default.removeItem(at: url)
+            recordingQueue.async { [weak self] in
+                guard let self else {
+                    continuation.resume(returning: nil)
+                    return
                 }
-                self?.resetState()
-                continuation.resume(returning: succeeded ? url : nil)
+
+                self.stateLock.lock()
+                let writer = self.assetWriter
+                let url = self.outputURL
+                let started = self.hasStartedSession
+                let vInput = self.videoInput
+                let aInput = self.audioInput
+                self.stateLock.unlock()
+
+                guard let writer, let url else {
+                    self.resetState()
+                    continuation.resume(returning: nil)
+                    return
+                }
+
+                if !started {
+                    writer.cancelWriting()
+                    try? FileManager.default.removeItem(at: url)
+                    self.resetState()
+                    continuation.resume(returning: nil)
+                    return
+                }
+
+                vInput?.markAsFinished()
+                aInput?.markAsFinished()
+
+                writer.finishWriting { [weak self] in
+                    let succeeded = (writer.status == .completed)
+                    if !succeeded {
+                        try? FileManager.default.removeItem(at: url)
+                    }
+                    self?.resetState()
+                    continuation.resume(returning: succeeded ? url : nil)
+                }
             }
         }
     }
@@ -239,12 +328,15 @@ final class MovieRecorder: @unchecked Sendable {
     }
 
     private func resetState() {
+        stateLock.lock()
         assetWriter = nil
         videoInput = nil
         audioInput = nil
         pixelBufferAdaptor = nil
         outputURL = nil
         hasStartedSession = false
+        isEncodingVideoFrame = false
         sessionStartTime = .zero
+        stateLock.unlock()
     }
 }

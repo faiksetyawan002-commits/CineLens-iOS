@@ -85,7 +85,7 @@ final class CameraManager: NSObject, ObservableObject, @unchecked Sendable {
     let imageProcessor = CinematicImageProcessor()
     private let rackFocusEngine = RackFocusEngine()
     private lazy var movieRecorder = MovieRecorder(
-        ciContext: imageProcessor.ciContext,
+        metalDevice: imageProcessor.metalDevice,
         colorSpace: imageProcessor.colorSpace
     )
 
@@ -895,7 +895,7 @@ final class CameraManager: NSObject, ObservableObject, @unchecked Sendable {
                 vConn.isVideoMirrored = isMirrored
             }
             if vConn.isVideoStabilizationSupported {
-                vConn.preferredVideoStabilizationMode = .cinematic
+                vConn.preferredVideoStabilizationMode = .standard
             }
         }
         if let dConn = depthOutput.connection(with: .depthData) {
@@ -956,40 +956,54 @@ final class CameraManager: NSObject, ObservableObject, @unchecked Sendable {
         let timestampSeconds = CMTimeGetSeconds(pts)
         let rawImage = CIImage(cvPixelBuffer: pixelBuffer)
 
-        let processingImage: CIImage
-        let blurRadiusScale: CGFloat
-        if isRecordingNow {
-            processingImage = rawImage
-            blurRadiusScale = 1.0
-        } else {
-            let scaled = imageProcessor.downscaleForPreviewIfNeeded(rawImage, maxLongEdge: 960)
-            processingImage = scaled.image
-            blurRadiusScale = scaled.scale
-        }
-
-        let (blurMask, focusSnap) = rackFocusEngine.buildBlurMask(
+        // Always render live viewfinder at responsive preview resolution (zero viewfinder lag even while recording)
+        let previewScaled = imageProcessor.downscaleForPreviewIfNeeded(rawImage, maxLongEdge: 960)
+        let (previewMask, focusSnap) = rackFocusEngine.buildBlurMask(
             for: pixelBuffer,
-            targetExtent: processingImage.extent,
+            targetExtent: previewScaled.image.extent,
             depthData: depthData,
             params: params,
             timestamp: timestampSeconds
         )
 
-        let processed = imageProcessor.process(
-            sourceImage: processingImage,
-            blurMask: blurMask,
+        let previewProcessed = imageProcessor.process(
+            sourceImage: previewScaled.image,
+            blurMask: previewMask,
             params: params,
-            blurRadiusScale: blurRadiusScale,
+            blurRadiusScale: previewScaled.scale,
+            highQualityPhotoBlur: false,
             includeViewfinderOverlays: true,
-            includeRecordingOutput: isRecordingNow
+            includeRecordingOutput: false
         )
 
         // Deliver GPU preview image immediately
-        onPreviewImage?(processed.previewImage)
+        onPreviewImage?(previewProcessed.previewImage)
 
-        // Record clean graded + bokeh frame if recording is active
-        if isRecordingNow, let recImage = processed.recordingImage {
-            movieRecorder.appendVideoImage(recImage, presentationTime: pts)
+        // Build and enqueue full-res frame asynchronously only when recorder is ready
+        if isRecordingNow, movieRecorder.canAcceptVideoFrame {
+            let fullMask: CIImage?
+            if let previewMask {
+                let invScaleX = rawImage.extent.width / max(1, previewMask.extent.width)
+                let invScaleY = rawImage.extent.height / max(1, previewMask.extent.height)
+                fullMask = previewMask
+                    .transformed(by: CGAffineTransform(scaleX: invScaleX, y: invScaleY))
+                    .cropped(to: rawImage.extent)
+            } else {
+                fullMask = nil
+            }
+
+            let recProcessed = imageProcessor.process(
+                sourceImage: rawImage,
+                blurMask: fullMask,
+                params: params,
+                blurRadiusScale: 1.0,
+                highQualityPhotoBlur: false,
+                includeViewfinderOverlays: false,
+                includeRecordingOutput: true
+            )
+            if let recImage = recProcessed.recordingImage {
+                movieRecorder.appendVideoImage(recImage, presentationTime: pts)
+            }
         }
 
         // Only notify SwiftUI when focus state actually changes (eliminates idle Main Thread churn)
@@ -1014,9 +1028,9 @@ final class CameraManager: NSObject, ObservableObject, @unchecked Sendable {
         }
 
         // Update mini histogram at ~2 Hz inside isolated TelemetryMonitor
-        frameTickCounter += 1
+        frameTickCounter &+= 1
         if params.showHistogram, frameTickCounter % 12 == 0 {
-            let bins = imageProcessor.computeLumaHistogram(from: processed.previewImage)
+            let bins = imageProcessor.computeLumaHistogram(from: previewProcessed.previewImage)
             DispatchQueue.main.async {
                 self.telemetry.histogramBins = bins
             }
@@ -1203,6 +1217,7 @@ extension CameraManager: AVCapturePhotoCaptureDelegate {
                 blurMask: blurMask,
                 params: params,
                 blurRadiusScale: 1.0,
+                highQualityPhotoBlur: true,
                 includeViewfinderOverlays: false,
                 includeRecordingOutput: true
             )

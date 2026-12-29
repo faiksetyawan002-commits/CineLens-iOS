@@ -263,20 +263,43 @@ struct CameraView: View {
             // Rack Focus & Aperture Dial Strip
             ApertureDialView(cameraManager: cameraManager)
 
-            // Capture Mode Switcher (FOTO / CINEMA / PRO)
-            HStack(spacing: 18) {
+            // Capture Mode Segmented Pill Buttons (FOTO / CINEMA / PRO)
+            HStack(spacing: 4) {
                 ForEach(CaptureMode.allCases) { mode in
                     let selected = cameraManager.captureMode == mode
                     Button {
-                        cameraManager.setCaptureMode(mode)
+                        withAnimation(.spring(response: 0.25, dampingFraction: 0.85)) {
+                            cameraManager.setCaptureMode(mode)
+                        }
                     } label: {
-                        Text(mode.title)
-                            .font(.system(size: 11, weight: selected ? .heavy : .semibold, design: .monospaced))
-                            .foregroundColor(selected ? .amberCinema : .white.opacity(0.62))
+                        HStack(spacing: 5) {
+                            Image(systemName: iconName(for: mode))
+                                .font(.system(size: 10, weight: .bold))
+                            Text(mode.title)
+                                .font(.system(size: 11, weight: .bold, design: .monospaced))
+                        }
+                        .foregroundColor(selected ? .black : .white.opacity(0.82))
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 7)
+                        .background(
+                            Capsule()
+                                .fill(selected ? Color.amberCinema : Color.clear)
+                        )
                     }
+                    .buttonStyle(.plain)
                     .disabled(cameraManager.isRecording)
                 }
             }
+            .padding(4)
+            .background(
+                Capsule()
+                    .fill(Color.black.opacity(0.72))
+                    .overlay(
+                        Capsule()
+                            .stroke(Color.white.opacity(0.16), lineWidth: 1)
+                    )
+            )
+            .opacity(cameraManager.isRecording ? 0.55 : 1.0)
             .padding(.top, 2)
 
             // Main Action Row: Gallery Thumbnail | Shutter / Record | Pro Rig Drawer
@@ -357,6 +380,14 @@ struct CameraView: View {
                     )
                     .animation(.spring(response: 0.24, dampingFraction: 0.78), value: cameraManager.isRecording)
             }
+        }
+    }
+
+    private func iconName(for mode: CaptureMode) -> String {
+        switch mode {
+        case .photo: return "camera.fill"
+        case .cinematicVideo: return "film"
+        case .proVideo: return "video.fill"
         }
     }
 
