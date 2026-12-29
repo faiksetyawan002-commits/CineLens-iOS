@@ -15,13 +15,13 @@ struct MetalPreviewView: UIViewRepresentable {
         let mtkView = MTKView()
         mtkView.device = cameraManager.imageProcessor.metalDevice ?? MTLCreateSystemDefaultDevice()
         mtkView.framebufferOnly = false
-        mtkView.isPaused = false
-        mtkView.enableSetNeedsDisplay = false
-        mtkView.preferredFramesPerSecond = 60
+        mtkView.isPaused = true
+        mtkView.enableSetNeedsDisplay = true
         mtkView.colorPixelFormat = .bgra8Unorm
         mtkView.clearColor = MTLClearColor(red: 0.03, green: 0.03, blue: 0.035, alpha: 1.0)
         mtkView.contentMode = .scaleAspectFit
         mtkView.delegate = context.coordinator
+        context.coordinator.mtkView = mtkView
 
         cameraManager.onPreviewImage = { [weak coordinator = context.coordinator] ciImage in
             coordinator?.updateImage(ciImage)
@@ -66,9 +66,11 @@ struct MetalPreviewView: UIViewRepresentable {
         private var latestImage: CIImage?
         private var frameVersion: UInt64 = 0
         private var lastDrawnVersion: UInt64 = 0
-        private var lastReportedImageSize: CGSize = .zero
+        private var isDrawScheduled = false
+        private var lastReportedDisplayRect: CGRect = .zero
         private var lastReportedViewSize: CGSize = .zero
 
+        weak var mtkView: MTKView?
         var onImageRectChange: ((CGRect) -> Void)?
 
         init(cameraManager: CameraManager, onImageRectChange: ((CGRect) -> Void)?) {
@@ -82,13 +84,24 @@ struct MetalPreviewView: UIViewRepresentable {
             lock.lock()
             latestImage = image
             frameVersion &+= 1
+            let shouldSchedule = !isDrawScheduled
+            if shouldSchedule {
+                isDrawScheduled = true
+            }
             lock.unlock()
+
+            if shouldSchedule {
+                DispatchQueue.main.async { [weak self] in
+                    self?.mtkView?.setNeedsDisplay()
+                }
+            }
         }
 
         func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
 
         func draw(in view: MTKView) {
             lock.lock()
+            isDrawScheduled = false
             guard let image = latestImage, frameVersion != lastDrawnVersion else {
                 lock.unlock()
                 return
@@ -107,12 +120,16 @@ struct MetalPreviewView: UIViewRepresentable {
             let extent = image.extent
             guard extent.width > 0, extent.height > 0 else { return }
 
-            // Report exact display rect in points so SwiftUI reticles & aspect masks align 1:1
+            // Report display rect only when aspect/view bounds actually change
             let viewSize = view.bounds.size
-            if extent.size != lastReportedImageSize || viewSize != lastReportedViewSize {
-                lastReportedImageSize = extent.size
+            let rect = MetalPreviewView.computeDisplayRect(imageSize: extent.size, in: viewSize)
+            if abs(rect.minX - lastReportedDisplayRect.minX) > 0.5
+                || abs(rect.minY - lastReportedDisplayRect.minY) > 0.5
+                || abs(rect.width - lastReportedDisplayRect.width) > 0.5
+                || abs(rect.height - lastReportedDisplayRect.height) > 0.5
+                || viewSize != lastReportedViewSize {
+                lastReportedDisplayRect = rect
                 lastReportedViewSize = viewSize
-                let rect = MetalPreviewView.computeDisplayRect(imageSize: extent.size, in: viewSize)
                 DispatchQueue.main.async { [weak self] in
                     self?.onImageRectChange?(rect)
                 }

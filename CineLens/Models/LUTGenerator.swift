@@ -6,13 +6,20 @@ import Foundation
 final class LUTGenerator: @unchecked Sendable {
     static let shared = LUTGenerator()
 
-    static let cubeDimension: Int = 32
+    static let cubeDimension: Int = 24
 
     private let lock = NSLock()
     private var cache: [FilmLUTPreset: Data] = [:]
     private let sRGBColorSpace = CGColorSpace(name: CGColorSpace.sRGB)!
 
     private init() {}
+
+    func prewarm(preset: FilmLUTPreset) {
+        guard preset != .natural else { return }
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            _ = self?.cubeData(for: preset)
+        }
+    }
 
     func cubeData(for preset: FilmLUTPreset) -> Data? {
         guard preset != .natural else { return nil }

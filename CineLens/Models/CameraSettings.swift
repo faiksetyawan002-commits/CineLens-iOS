@@ -221,13 +221,14 @@ struct RenderParameters: Sendable {
     var aperture: Float = 1.8
     var lutPreset: FilmLUTPreset = .tealOrange
     var lutIntensity: Float = 0.85
-    var halationAmount: Float = 0.25
-    var vignetteAmount: Float = 0.30
+    var halationAmount: Float = 0.0
+    var vignetteAmount: Float = 0.22
     var aspectRatio: AspectRatioPreset = .anamorphic239
     var burnAspectMask: Bool = true
     var focusTrackingMode: FocusTrackingMode = .rackManual
     var focusPeakingEnabled: Bool = false
     var zebraEnabled: Bool = false
+    var showHistogram: Bool = true
     var rackDuration: Double = 1.2
 
     /// Maps aperture f-stop (f/1.4 ... f/16.0) to a Core Image variable blur radius.

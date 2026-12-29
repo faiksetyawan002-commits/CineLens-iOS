@@ -322,6 +322,7 @@ struct ProControlsDrawer: View {
                     isOn: cameraManager.showHistogram
                 ) {
                     cameraManager.showHistogram.toggle()
+                    cameraManager.syncRenderParameters()
                 }
                 toolTogglePill(
                     title: "BURN MASK",

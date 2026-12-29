@@ -5,6 +5,13 @@ import ImageIO
 import Photos
 import UIKit
 
+/// Isolated observable for high-frequency HUD meters (audio level & histogram)
+/// so updating meters never forces the entire camera viewfinder to re-render.
+final class TelemetryMonitor: ObservableObject, @unchecked Sendable {
+    @Published var histogramBins: [Float] = Array(repeating: 0, count: 32)
+    @Published var audioLevelNormalized: Float = 0.0
+}
+
 /// Central coordinator for AVFoundation capture, hardware/neural depth Rack Focus,
 /// manual cinema exposure controls, live Metal preview delivery, and photo/video export.
 final class CameraManager: NSObject, ObservableObject, @unchecked Sendable {
@@ -48,13 +55,14 @@ final class CameraManager: NSObject, ObservableObject, @unchecked Sendable {
     // MARK: - Film Look & Pro Tools
     @Published var selectedLUT: FilmLUTPreset = .tealOrange
     @Published var lutIntensity: Float = 0.85
-    @Published var halationAmount: Float = 0.25
-    @Published var vignetteAmount: Float = 0.30
+    @Published var halationAmount: Float = 0.0
+    @Published var vignetteAmount: Float = 0.22
     @Published var focusPeakingEnabled: Bool = false
     @Published var zebraEnabled: Bool = false
     @Published var showHistogram: Bool = true
-    @Published var histogramBins: [Float] = Array(repeating: 0, count: 32)
-    @Published var audioLevelNormalized: Float = 0.0
+
+    /// High-frequency telemetry observed only by mini HUD meters.
+    let telemetry = TelemetryMonitor()
 
     // MARK: - Exposure & White Balance
     @Published var autoExposureEnabled: Bool = true
@@ -75,7 +83,7 @@ final class CameraManager: NSObject, ObservableObject, @unchecked Sendable {
 
     // MARK: - Engine Components
     let imageProcessor = CinematicImageProcessor()
-    private lazy var rackFocusEngine = RackFocusEngine(ciContext: imageProcessor.ciContext)
+    private let rackFocusEngine = RackFocusEngine()
     private lazy var movieRecorder = MovieRecorder(
         ciContext: imageProcessor.ciContext,
         colorSpace: imageProcessor.colorSpace
@@ -101,8 +109,14 @@ final class CameraManager: NSObject, ObservableObject, @unchecked Sendable {
     private var renderParams = RenderParameters()
     private var latestDepthData: AVDepthData?
     private var currentVideoDimensions: (width: Int, height: Int) = (1080, 1920)
+    private var isRecordingFlag = false
     private var isConfigured = false
     private var frameTickCounter = 0
+    private var lastAudioPublishTime: CFTimeInterval = 0
+    private var lastPublishedAudioLevel: Float = 0
+    private var lastPublishedFocusPoint = CGPoint(x: 0.5, y: 0.5)
+    private var lastPublishedAnimating = false
+    private var lastPublishedDepthSource: DepthSourceMode = .opticalFallback
     private var recordingTimer: Timer?
     private var recordingStartDate: Date?
     private var toastDismissWorkItem: DispatchWorkItem?
@@ -114,7 +128,10 @@ final class CameraManager: NSObject, ObservableObject, @unchecked Sendable {
 
     override init() {
         super.init()
-        refreshAvailableLenses()
+        LUTGenerator.shared.prewarm(preset: .tealOrange)
+        sessionQueue.async { [weak self] in
+            self?.refreshAvailableLenses()
+        }
     }
 
     // MARK: - Permissions
@@ -219,6 +236,7 @@ final class CameraManager: NSObject, ObservableObject, @unchecked Sendable {
             focusTrackingMode: focusTrackingMode,
             focusPeakingEnabled: focusPeakingEnabled,
             zebraEnabled: zebraEnabled,
+            showHistogram: showHistogram,
             rackDuration: rackDuration
         )
         stateLock.lock()
@@ -542,6 +560,9 @@ final class CameraManager: NSObject, ObservableObject, @unchecked Sendable {
                     includeAudio: hasAudio,
                     expectedFPS: fps
                 )
+                self.stateLock.lock()
+                self.isRecordingFlag = true
+                self.stateLock.unlock()
                 DispatchQueue.main.async {
                     self.isRecording = true
                     self.recordingDurationSeconds = 0
@@ -557,6 +578,9 @@ final class CameraManager: NSObject, ObservableObject, @unchecked Sendable {
     }
 
     private func stopVideoRecording() {
+        stateLock.lock()
+        isRecordingFlag = false
+        stateLock.unlock()
         DispatchQueue.main.async {
             self.isRecording = false
             self.recordingTimer?.invalidate()
@@ -921,6 +945,7 @@ final class CameraManager: NSObject, ObservableObject, @unchecked Sendable {
 
         stateLock.lock()
         let params = renderParams
+        let isRecordingNow = isRecordingFlag
         if let depthData {
             latestDepthData = depthData
         }
@@ -929,33 +954,55 @@ final class CameraManager: NSObject, ObservableObject, @unchecked Sendable {
 
         let pts = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
         let timestampSeconds = CMTimeGetSeconds(pts)
-        let sourceImage = CIImage(cvPixelBuffer: pixelBuffer)
+        let rawImage = CIImage(cvPixelBuffer: pixelBuffer)
+
+        let processingImage: CIImage
+        let blurRadiusScale: CGFloat
+        if isRecordingNow {
+            processingImage = rawImage
+            blurRadiusScale = 1.0
+        } else {
+            let scaled = imageProcessor.downscaleForPreviewIfNeeded(rawImage, maxLongEdge: 960)
+            processingImage = scaled.image
+            blurRadiusScale = scaled.scale
+        }
 
         let (blurMask, focusSnap) = rackFocusEngine.buildBlurMask(
             for: pixelBuffer,
-            targetExtent: sourceImage.extent,
+            targetExtent: processingImage.extent,
             depthData: depthData,
             params: params,
             timestamp: timestampSeconds
         )
 
         let processed = imageProcessor.process(
-            sourceImage: sourceImage,
+            sourceImage: processingImage,
             blurMask: blurMask,
             params: params,
-            includeViewfinderOverlays: true
+            blurRadiusScale: blurRadiusScale,
+            includeViewfinderOverlays: true,
+            includeRecordingOutput: isRecordingNow
         )
 
         // Deliver GPU preview image immediately
         onPreviewImage?(processed.previewImage)
 
         // Record clean graded + bokeh frame if recording is active
-        movieRecorder.appendVideoImage(processed.recordingImage, presentationTime: pts)
+        if isRecordingNow, let recImage = processed.recordingImage {
+            movieRecorder.appendVideoImage(recImage, presentationTime: pts)
+        }
 
-        // Periodically publish focus animation state & histogram to HUD (low overhead)
-        frameTickCounter += 1
-        if frameTickCounter % 3 == 0 {
-            let bins = showHistogram ? imageProcessor.computeLumaHistogram(from: processed.recordingImage) : nil
+        // Only notify SwiftUI when focus state actually changes (eliminates idle Main Thread churn)
+        let pointChanged = abs(focusSnap.currentPoint.x - lastPublishedFocusPoint.x) > 0.003
+            || abs(focusSnap.currentPoint.y - lastPublishedFocusPoint.y) > 0.003
+        let stateChanged = pointChanged
+            || focusSnap.isAnimating != lastPublishedAnimating
+            || focusSnap.depthSource != lastPublishedDepthSource
+
+        if stateChanged {
+            lastPublishedFocusPoint = focusSnap.currentPoint
+            lastPublishedAnimating = focusSnap.isAnimating
+            lastPublishedDepthSource = focusSnap.depthSource
             DispatchQueue.main.async {
                 self.currentFocusPoint = focusSnap.currentPoint
                 self.isRackAnimating = focusSnap.isAnimating
@@ -963,9 +1010,15 @@ final class CameraManager: NSObject, ObservableObject, @unchecked Sendable {
                 if !focusSnap.isAnimating {
                     self.manualFocusDisparity = focusSnap.currentDisparity
                 }
-                if let bins {
-                    self.histogramBins = bins
-                }
+            }
+        }
+
+        // Update mini histogram at ~2 Hz inside isolated TelemetryMonitor
+        frameTickCounter += 1
+        if params.showHistogram, frameTickCounter % 12 == 0 {
+            let bins = imageProcessor.computeLumaHistogram(from: processed.previewImage)
+            DispatchQueue.main.async {
+                self.telemetry.histogramBins = bins
             }
         }
     }
@@ -1072,13 +1125,17 @@ extension CameraManager: AVCaptureVideoDataOutputSampleBufferDelegate, AVCapture
         } else if output === audioOutput {
             movieRecorder.appendAudioSampleBuffer(sampleBuffer)
 
-            // Update audio meter level
+            // Update audio meter level (throttled to ~10 Hz inside TelemetryMonitor)
             if let firstChannel = connection.audioChannels.first {
                 let db = firstChannel.averagePowerLevel
-                // Map [-55 dB ... 0 dB] -> [0 ... 1]
                 let norm = max(0.0, min(1.0, (db + 55.0) / 55.0))
-                DispatchQueue.main.async {
-                    self.audioLevelNormalized = norm
+                let now = ProcessInfo.processInfo.systemUptime
+                if now - lastAudioPublishTime >= 0.10, abs(norm - lastPublishedAudioLevel) >= 0.03 {
+                    lastAudioPublishTime = now
+                    lastPublishedAudioLevel = norm
+                    DispatchQueue.main.async {
+                        self.telemetry.audioLevelNormalized = norm
+                    }
                 }
             }
         }
@@ -1145,17 +1202,20 @@ extension CameraManager: AVCapturePhotoCaptureDelegate {
                 sourceImage: ciImage,
                 blurMask: blurMask,
                 params: params,
-                includeViewfinderOverlays: false
+                blurRadiusScale: 1.0,
+                includeViewfinderOverlays: false,
+                includeRecordingOutput: true
             )
 
             let jpegOptions: [CIImageRepresentationOption: Any] = [
                 CIImageRepresentationOption(rawValue: kCGImageDestinationLossyCompressionQuality as String): 0.94
             ]
-            guard let jpegData = self.imageProcessor.ciContext.jpegRepresentation(
-                of: processed.recordingImage,
-                colorSpace: self.imageProcessor.colorSpace,
-                options: jpegOptions
-            ) else {
+            guard let finalPhotoImage = processed.recordingImage,
+                  let jpegData = self.imageProcessor.ciContext.jpegRepresentation(
+                    of: finalPhotoImage,
+                    colorSpace: self.imageProcessor.colorSpace,
+                    options: jpegOptions
+                  ) else {
                 return
             }
 

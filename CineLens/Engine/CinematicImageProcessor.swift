@@ -27,21 +27,38 @@ final class CinematicImageProcessor: @unchecked Sendable {
     }
 
     struct ProcessedFrame {
-        let recordingImage: CIImage
+        let recordingImage: CIImage?
         let previewImage: CIImage
+    }
+
+    /// Downscales high-resolution camera frames cleanly for responsive real-time GPU preview.
+    func downscaleForPreviewIfNeeded(
+        _ image: CIImage,
+        maxLongEdge: CGFloat = 960
+    ) -> (image: CIImage, scale: CGFloat) {
+        let extent = image.extent
+        let longEdge = max(extent.width, extent.height)
+        guard longEdge > maxLongEdge, longEdge > 0 else {
+            return (image, 1.0)
+        }
+        let scale = maxLongEdge / longEdge
+        let scaled = image.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+        return (scaled, scale)
     }
 
     func process(
         sourceImage: CIImage,
         blurMask: CIImage?,
         params: RenderParameters,
-        includeViewfinderOverlays: Bool
+        blurRadiusScale: CGFloat = 1.0,
+        includeViewfinderOverlays: Bool,
+        includeRecordingOutput: Bool = true
     ) -> ProcessedFrame {
         let extent = sourceImage.extent
         var working = sourceImage
 
         // 1. Variable Bokeh Blur driven by RackFocusEngine CoC matte
-        let radius = params.effectiveBlurRadius
+        let radius = params.effectiveBlurRadius * Double(blurRadiusScale)
         if radius > 0.2, let blurMask, let variableBlur = CIFilter(name: "CIMaskedVariableBlur") {
             variableBlur.setValue(working.clampedToExtent(), forKey: kCIInputImageKey)
             variableBlur.setValue(blurMask, forKey: "inputMask")
@@ -91,11 +108,15 @@ final class CinematicImageProcessor: @unchecked Sendable {
         }
 
         // 5. Optional Cinema Aspect Ratio Letterbox burn-in for recording/export
-        let recordingClean: CIImage
-        if params.burnAspectMask, params.aspectRatio != .full {
-            recordingClean = applyLetterboxMask(to: working, preset: params.aspectRatio)
+        let recordingClean: CIImage?
+        if includeRecordingOutput {
+            if params.burnAspectMask, params.aspectRatio != .full {
+                recordingClean = applyLetterboxMask(to: working, preset: params.aspectRatio)
+            } else {
+                recordingClean = working
+            }
         } else {
-            recordingClean = working
+            recordingClean = nil
         }
 
         // 6. Preview-only technical overlays (Focus Peaking & Exposure Zebras)
@@ -118,8 +139,8 @@ final class CinematicImageProcessor: @unchecked Sendable {
             return Array(repeating: 0, count: bins)
         }
 
-        let sampleW = 48
-        let sampleH = 27
+        let sampleW = 32
+        let sampleH = 18
         let sx = CGFloat(sampleW) / extent.width
         let sy = CGFloat(sampleH) / extent.height
         let scaled = image

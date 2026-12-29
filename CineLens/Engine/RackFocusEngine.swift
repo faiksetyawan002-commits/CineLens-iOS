@@ -20,7 +20,7 @@ final class RackFocusEngine: @unchecked Sendable {
     }
 
     private let lock = NSLock()
-    private let ciContext: CIContext
+    private let visionQueue = DispatchQueue(label: "com.cinelens.visionQueue", qos: .userInitiated)
 
     private var currentPoint = CGPoint(x: 0.5, y: 0.5)
     private var currentDisparity: Float = 0.45
@@ -44,20 +44,20 @@ final class RackFocusEngine: @unchecked Sendable {
     private var maskBufferPool: CVPixelBufferPool?
     private var maskPoolSize: (width: Int, height: Int) = (0, 0)
 
-    // Neural fallback throttling
-    private var frameCounter: Int = 0
+    // Async neural fallback state (never blocks capture queue)
+    private var isVisionBusy = false
+    private var lastVisionTimestamp: CFTimeInterval = 0
     private var cachedPersonMaskImage: CIImage?
-    private var cachedTrackedFacePoint: CGPoint?
+    private var cachedPersonGrid: [UInt8] = []
+    private let personGridDim = 16
     private let personSegmentationRequest: VNGeneratePersonSegmentationRequest = {
         let req = VNGeneratePersonSegmentationRequest()
-        req.qualityLevel = .balanced
+        req.qualityLevel = .fast
         req.outputPixelFormat = kCVPixelFormatType_OneComponent8
         return req
     }()
 
-    init(ciContext: CIContext) {
-        self.ciContext = ciContext
-    }
+    init() {}
 
     // MARK: - Public Controls
 
@@ -206,33 +206,35 @@ final class RackFocusEngine: @unchecked Sendable {
             return (hardwareMask, snapshot())
         }
 
-        // 2. Neural subject segmentation / tracking path
-        frameCounter += 1
-        if params.focusTrackingMode == .autoSubject || frameCounter % 2 == 1 {
-            updateNeuralFallback(from: pixelBuffer, trackingEnabled: params.focusTrackingMode == .autoSubject)
-        }
+        // 2. Neural subject segmentation / tracking path (runs asynchronously on visionQueue)
+        scheduleNeuralFallbackIfReady(
+            pixelBuffer: pixelBuffer,
+            trackingEnabled: params.focusTrackingMode == .autoSubject,
+            timestamp: timestamp
+        )
 
-        if let personMask = cachedPersonMaskImage {
-            let scaledPerson = scaleMask(personMask, to: targetExtent)
-            let focusOnPerson = isFocusPointOnPerson(personMask: personMask, normalizedPoint: snap.currentPoint)
+        lock.lock()
+        let personMask = cachedPersonMaskImage
+        let personGrid = cachedPersonGrid
+        lock.unlock()
 
-            // Invert mask if focused on person (person=sharp 0, background=blur 1)
-            let cocMask: CIImage
-            if focusOnPerson {
-                cocMask = scaledPerson.applyingFilter("CIColorInvert")
-            } else {
-                cocMask = scaledPerson
-            }
+        if let personMask {
+            let focusOnPerson = isFocusPointOnPerson(grid: personGrid, normalizedPoint: snap.currentPoint)
+            let preparedMask: CIImage = focusOnPerson
+                ? personMask.applyingFilter("CIColorInvert")
+                : personMask
 
-            let feathered = cocMask
+            // Feather at low native mask resolution BEFORE upscaling to targetExtent
+            let featheredSmall = preparedMask
                 .clampedToExtent()
-                .applyingGaussianBlur(sigma: 8.0)
-                .cropped(to: targetExtent)
+                .applyingGaussianBlur(sigma: 1.8)
+                .cropped(to: personMask.extent)
+            let scaledMask = scaleMask(featheredSmall, to: targetExtent)
 
             lock.lock()
             latestDepthSource = .neuralPerson
             lock.unlock()
-            return (feathered, snapshot())
+            return (scaledMask, snapshot())
         }
 
         // 3. Optical radial focal plane fallback
@@ -395,70 +397,109 @@ final class RackFocusEngine: @unchecked Sendable {
             }
         }
 
+        // Feather small disparity mask BEFORE upscaling so blur cost is negligible
         let rawMask = CIImage(cvPixelBuffer: maskBuffer)
-        return scaleMask(rawMask, to: targetExtent)
+        let smallFeathered = rawMask
             .clampedToExtent()
-            .applyingGaussianBlur(sigma: blurSigma)
-            .cropped(to: targetExtent)
+            .applyingGaussianBlur(sigma: min(2.0, blurSigma * 0.35))
+            .cropped(to: rawMask.extent)
+        return scaleMask(smallFeathered, to: targetExtent)
     }
 
-    private func updateNeuralFallback(from pixelBuffer: CVPixelBuffer, trackingEnabled: Bool) {
-        let handler = VNImageRequestHandler(cvPixelBuffer: pixelBuffer, orientation: .up, options: [:])
-        var requests: [VNRequest] = [personSegmentationRequest]
-
-        let faceRequest: VNDetectFaceRectanglesRequest?
-        if trackingEnabled {
-            let faceReq = VNDetectFaceRectanglesRequest()
-            requests.append(faceReq)
-            faceRequest = faceReq
-        } else {
-            faceRequest = nil
+    private func scheduleNeuralFallbackIfReady(
+        pixelBuffer: CVPixelBuffer,
+        trackingEnabled: Bool,
+        timestamp: CFTimeInterval
+    ) {
+        lock.lock()
+        let interval = trackingEnabled ? 0.08 : 0.12
+        let shouldRun = !isVisionBusy && (timestamp - lastVisionTimestamp >= interval || lastVisionTimestamp == 0)
+        if shouldRun {
+            isVisionBusy = true
+            lastVisionTimestamp = timestamp
         }
+        lock.unlock()
 
-        do {
-            try handler.perform(requests)
-            if let segBuffer = personSegmentationRequest.results?.first?.pixelBuffer {
-                cachedPersonMaskImage = CIImage(cvPixelBuffer: segBuffer)
+        guard shouldRun else { return }
+
+        visionQueue.async { [weak self] in
+            guard let self else { return }
+            defer {
+                self.lock.lock()
+                self.isVisionBusy = false
+                self.lock.unlock()
             }
-            if let face = faceRequest?.results?.first {
-                // Vision boundingBox uses bottom-left origin; convert to UI top-left origin
-                let center = CGPoint(
-                    x: face.boundingBox.midX,
-                    y: 1.0 - face.boundingBox.midY
-                )
-                lock.lock()
-                targetPoint = center
-                currentPoint = CGPoint(
-                    x: currentPoint.x + (center.x - currentPoint.x) * 0.25,
-                    y: currentPoint.y + (center.y - currentPoint.y) * 0.25
-                )
-                lock.unlock()
+
+            let handler = VNImageRequestHandler(cvPixelBuffer: pixelBuffer, orientation: .up, options: [:])
+            var requests: [VNRequest] = [self.personSegmentationRequest]
+
+            let faceRequest: VNDetectFaceRectanglesRequest?
+            if trackingEnabled {
+                let faceReq = VNDetectFaceRectanglesRequest()
+                requests.append(faceReq)
+                faceRequest = faceReq
+            } else {
+                faceRequest = nil
             }
-        } catch {
-            // Keep cached mask if Vision fails for a single frame
+
+            do {
+                try handler.perform(requests)
+                if let segBuffer = self.personSegmentationRequest.results?.first?.pixelBuffer {
+                    let grid = self.samplePersonGrid(from: segBuffer)
+                    let ciMask = CIImage(cvPixelBuffer: segBuffer)
+                    self.lock.lock()
+                    self.cachedPersonMaskImage = ciMask
+                    self.cachedPersonGrid = grid
+                    self.lock.unlock()
+                }
+                if let face = faceRequest?.results?.first {
+                    let center = CGPoint(
+                        x: face.boundingBox.midX,
+                        y: 1.0 - face.boundingBox.midY
+                    )
+                    self.lock.lock()
+                    self.targetPoint = center
+                    self.currentPoint = CGPoint(
+                        x: self.currentPoint.x + (center.x - self.currentPoint.x) * 0.25,
+                        y: self.currentPoint.y + (center.y - self.currentPoint.y) * 0.25
+                    )
+                    self.lock.unlock()
+                }
+            } catch {
+                // Keep previous mask
+            }
         }
     }
 
-    private func isFocusPointOnPerson(personMask: CIImage, normalizedPoint: CGPoint) -> Bool {
-        let extent = personMask.extent
-        let sampleX = extent.origin.x + normalizedPoint.x * extent.width
-        let sampleY = extent.origin.y + (1.0 - normalizedPoint.y) * extent.height
-        let sampleRect = CGRect(
-            x: floor(max(extent.minX, min(extent.maxX - 1, sampleX))),
-            y: floor(max(extent.minY, min(extent.maxY - 1, sampleY))),
-            width: 1,
-            height: 1
-        )
-        var pixel = [UInt8](repeating: 0, count: 4)
-        ciContext.render(
-            personMask,
-            toBitmap: &pixel,
-            rowBytes: 4,
-            bounds: sampleRect,
-            format: .RGBA8,
-            colorSpace: nil
-        )
-        return pixel[0] > 90
+    private func samplePersonGrid(from segBuffer: CVPixelBuffer) -> [UInt8] {
+        let dim = personGridDim
+        var grid = [UInt8](repeating: 0, count: dim * dim)
+        CVPixelBufferLockBaseAddress(segBuffer, .readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(segBuffer, .readOnly) }
+
+        guard let base = CVPixelBufferGetBaseAddress(segBuffer) else { return grid }
+        let width = CVPixelBufferGetWidth(segBuffer)
+        let height = CVPixelBufferGetHeight(segBuffer)
+        let stride = CVPixelBufferGetBytesPerRow(segBuffer)
+        let ptr = base.assumingMemoryBound(to: UInt8.self)
+
+        for gy in 0..<dim {
+            let py = min(height - 1, (gy * height) / dim)
+            let rowPtr = ptr.advanced(by: py * stride)
+            for gx in 0..<dim {
+                let px = min(width - 1, (gx * width) / dim)
+                grid[gy * dim + gx] = rowPtr[px]
+            }
+        }
+        return grid
+    }
+
+    private func isFocusPointOnPerson(grid: [UInt8], normalizedPoint: CGPoint) -> Bool {
+        let dim = personGridDim
+        guard grid.count == dim * dim else { return true }
+        let gx = max(0, min(dim - 1, Int(normalizedPoint.x * CGFloat(dim))))
+        let gy = max(0, min(dim - 1, Int(normalizedPoint.y * CGFloat(dim))))
+        return grid[gy * dim + gx] > 90
     }
 
     func makeOpticalRadialMask(

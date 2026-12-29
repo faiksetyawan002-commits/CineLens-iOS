@@ -220,13 +220,13 @@ struct CameraView: View {
                 .clipShape(Capsule())
 
                 if cameraManager.captureMode.isVideoMode {
-                    audioVUMeter
+                    AudioVUMeterView(telemetry: cameraManager.telemetry)
                 }
 
                 Spacer()
 
                 if cameraManager.showHistogram {
-                    HistogramMiniView(bins: cameraManager.histogramBins)
+                    HistogramMiniView(telemetry: cameraManager.telemetry)
                         .frame(width: 78, height: 22)
                         .padding(3)
                         .background(Color.black.opacity(0.55))
@@ -234,27 +234,6 @@ struct CameraView: View {
                 }
             }
         }
-    }
-
-    private var audioVUMeter: some View {
-        HStack(spacing: 2) {
-            Image(systemName: "mic.fill")
-                .font(.system(size: 8))
-                .foregroundColor(.white.opacity(0.75))
-            GeometryReader { barGeo in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(Color.white.opacity(0.15))
-                    Capsule()
-                        .fill(cameraManager.audioLevelNormalized > 0.85 ? Color.red : Color.green)
-                        .frame(width: barGeo.size.width * CGFloat(cameraManager.audioLevelNormalized))
-                }
-            }
-            .frame(width: 44, height: 5)
-        }
-        .padding(.horizontal, 7)
-        .padding(.vertical, 4)
-        .background(Color.black.opacity(0.55))
-        .clipShape(Capsule())
     }
 
     // MARK: - Bottom Control Deck
@@ -402,10 +381,36 @@ struct CameraView: View {
     }
 }
 
-private struct HistogramMiniView: View {
-    let bins: [Float]
+private struct AudioVUMeterView: View {
+    @ObservedObject var telemetry: TelemetryMonitor
 
     var body: some View {
+        HStack(spacing: 2) {
+            Image(systemName: "mic.fill")
+                .font(.system(size: 8))
+                .foregroundColor(.white.opacity(0.75))
+            GeometryReader { barGeo in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color.white.opacity(0.15))
+                    Capsule()
+                        .fill(telemetry.audioLevelNormalized > 0.85 ? Color.red : Color.green)
+                        .frame(width: barGeo.size.width * CGFloat(telemetry.audioLevelNormalized))
+                }
+            }
+            .frame(width: 44, height: 5)
+        }
+        .padding(.horizontal, 7)
+        .padding(.vertical, 4)
+        .background(Color.black.opacity(0.55))
+        .clipShape(Capsule())
+    }
+}
+
+private struct HistogramMiniView: View {
+    @ObservedObject var telemetry: TelemetryMonitor
+
+    var body: some View {
+        let bins = telemetry.histogramBins
         GeometryReader { geo in
             Path { path in
                 guard bins.count > 1 else { return }
